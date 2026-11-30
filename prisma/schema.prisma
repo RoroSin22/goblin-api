@@ -1,0 +1,170 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum OrderStatus {
+  pending
+  accepted
+  shipped
+  delivered
+  cancelled
+}
+
+// Значения намеренно в нижнем регистре — совпадают с контрактом Angular-фронтенда
+enum DeliveryMethod {
+  pickup
+  delivery
+}
+
+enum PaymentMethod {
+  card
+  cash
+}
+
+model Author {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique @db.VarChar(160)
+  bio       String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  books     Book[]
+}
+
+model Genre {
+  id          Int     @id @default(autoincrement())
+  slug        String  @unique @db.VarChar(60)
+  label       String  @db.VarChar(80)
+  description String? @db.Text
+  books       Book[]
+}
+
+model Tag {
+  id    Int       @id @default(autoincrement())
+  slug  String    @unique @db.VarChar(60)
+  label String    @db.VarChar(80)
+  books BookTag[]
+}
+
+model Book {
+  id          Int         @id @default(autoincrement())
+  slug        String      @unique @db.VarChar(80)
+  title       String      @db.VarChar(240)
+  price       Int
+  year        Int
+  pages       Int
+  inStock     Int         @default(0)
+  cover       String      @db.VarChar(240)
+  description String      @db.Text
+  authorId    Int
+  genreId     Int
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  author      Author      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  genre       Genre       @relation(fields: [genreId], references: [id], onDelete: Restrict)
+  tags        BookTag[]
+  reviews     Review[]
+  orderItems  OrderItem[]
+
+  @@index([authorId])
+  @@index([genreId])
+  @@index([price])
+}
+
+// Явная join-таблица для связи «многие ко многим»
+model BookTag {
+  bookId Int
+  tagId  Int
+  book   Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([bookId, tagId])
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique @db.VarChar(160)
+  name         String   @db.VarChar(120)
+  passwordHash String   @db.VarChar(255)
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  orders       Order[]
+  reviews      Review[]
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  bookId    Int
+  userId    Int
+  rating    Int
+  text      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, userId])
+  @@index([bookId])
+}
+
+model Order {
+  id            Int            @id @default(autoincrement())
+  number        String         @unique @db.VarChar(20)
+  status        OrderStatus    @default(accepted)
+  userId        Int?
+  customerName  String         @db.VarChar(120)
+  customerPhone String         @db.VarChar(30)
+  customerEmail String         @db.VarChar(160)
+  method        DeliveryMethod
+  payment       PaymentMethod
+  address       String?        @db.VarChar(300)
+  comment       String?        @db.Text
+  subtotal      Int
+  shipping      Int
+  total         Int
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items         OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model OrderItem {
+  id      Int    @id @default(autoincrement())
+  orderId Int
+  bookId  Int?
+  title   String @db.VarChar(240)
+  price   Int
+  qty     Int
+  sum     Int
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  book    Book?  @relation(fields: [bookId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model Page {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique @db.VarChar(60)
+  title     String   @db.VarChar(160)
+  content   Json
+  updatedAt DateTime @updatedAt
+}
+
+model Setting {
+  key   String @id @db.VarChar(60)
+  value Json
+}

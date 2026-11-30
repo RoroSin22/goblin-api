@@ -1,0 +1,67 @@
+name: goblin-api
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: goblin-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-goblin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-goblin}
+      POSTGRES_DB: ${POSTGRES_DB:-goblin}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-goblin} -d ${POSTGRES_DB:-goblin}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: goblin-api:latest
+    container_name: goblin-api
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      API_PREFIX: /api/v1
+      CORS_ORIGINS: http://localhost:4200,http://127.0.0.1:4200
+      LOG_FORMAT: combined
+      DATABASE_URL: postgresql://${POSTGRES_USER:-goblin}:${POSTGRES_PASSWORD:-goblin}@db:5432/${POSTGRES_DB:-goblin}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?задайте JWT_SECRET в .env}
+      JWT_EXPIRES_IN: 7d
+      BCRYPT_ROUNDS: 10
+    restart: unless-stopped
+
+  api-dev:
+    profiles: [dev]
+    image: node:24-alpine
+    container_name: goblin-api-dev
+    working_dir: /app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "apk add --no-cache openssl && npm install && npx prisma migrate deploy && node --watch src/server.ts"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "3001:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-goblin}:${POSTGRES_PASSWORD:-goblin}@db:5432/${POSTGRES_DB:-goblin}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret}
+      CORS_ORIGINS: http://localhost:4200,http://127.0.0.1:4200
+
+volumes:
+  db-data:
